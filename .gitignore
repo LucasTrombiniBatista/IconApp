@@ -24,3 +24,7 @@ dist-ssr
 # Fora do repositório: desenhos do FigCraft e configuração do editor
 design/
 .vscode/
+
+# Equipe de marketing (só local)
+.claude/
+marketing/

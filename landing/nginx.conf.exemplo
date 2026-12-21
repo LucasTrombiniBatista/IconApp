@@ -1,0 +1,15 @@
+# Exemplo para a VPS: copie o conteúdo de dist/ para /var/www/iconapp
+# e troque SEU-DOMINIO. HTTPS com: sudo certbot --nginx -d SEU-DOMINIO
+server {
+    listen 80;
+    server_name SEU-DOMINIO www.SEU-DOMINIO;
+    root /var/www/iconapp;
+    index index.html;
+
+    location / { try_files $uri $uri/ /index.html; }
+    location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
+    location /media/  { expires 7d; }
+
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml;
+}

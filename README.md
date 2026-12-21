@@ -6,7 +6,9 @@
 
 **Área de trabalho sem ícones: seus apps numa pílula no topo da tela.**
 
-<img src="docs/media/4-pilula.png" alt="A pílula no topo da tela, com o personagem e as categorias" width="820">
+<img src="docs/media/demo.gif" alt="A pílula no topo da tela abrindo as colunas de apps" width="720">
+
+[Vídeo de 1 minuto](docs/media/iconapp-demo.mp4) · [Todas as funções](docs/funcionalidades.md) · [English](docs/features.en.md)
 
 </div>
 
@@ -28,13 +30,13 @@ Seus dados ficam no seu computador.
 
 Categorias coloridas (Estudos, Trabalho, Jogos, Criação e Utilitários), arrastar atalhos para cadastrar, busca, pastas, favoritos e cores por RGB sobre fundo preto. Clicar no personagem abre o painel.
 
-![Pílula, coluna de apps e painel](docs/media/9-telas-do-app.png)
+![Categorias abrindo a coluna de apps](docs/media/categorias.gif)
 
 ### Conversa com IA (opcional)
 
 Claude, OpenAI ou OpenCode Go, com a sua chave guardada no cofre do Windows. A IA conhece seus apps e responde com botões: abrir vários apps, abrir sites e pastas ou reorganizar categorias.
 
-![Configurar a chave e conversar](docs/media/20-21-conversa.png)
+![A IA respondendo com botões](docs/media/conversa.gif)
 
 ### E também
 
@@ -45,6 +47,18 @@ Claude, OpenAI ou OpenCode Go, com a sua chave guardada no cofre do Windows. A I
 - **Olhar a tela:** foto do monitor com prévia, enviada só se você confirmar.
 - **Traduzir a tela:** Ctrl+Shift+T traduz o texto do monitor no mesmo lugar, por cima do original. Offline por padrão (tradutor do Firefox) ou com a IA da Conversa.
 - **Bandeja, iniciar com o Windows, backup e uma cópia só aberta.**
+
+### Traduzir a tela
+
+Ctrl+Shift+T e o texto da tela vira português no mesmo lugar. Passe o mouse para ver o original.
+
+![Tradução por cima do texto original](docs/media/traduzir.gif)
+
+### Jogos
+
+![Jogos da Steam e da Epic na pílula](docs/media/jogos.gif)
+
+Detalhes de cada função, atalhos e privacidade: [funcionalidades](docs/funcionalidades.md) ([English](docs/features.en.md)).
 
 ## Instalação
 

@@ -1,0 +1,31 @@
+1
+00:00:00,300 --> 00:00:04,000
+IconApp: your apps in a pill at the top of the screen
+
+2
+00:00:04,000 --> 00:00:12,000
+Each category has a color and opens a column with your 5 most used apps
+
+3
+00:00:12,000 --> 00:00:20,300
+Search across all apps, accent-insensitive. Enter opens the first one
+
+4
+00:00:20,300 --> 00:00:27,000
+Games in their own place, with favorites and usage counts
+
+5
+00:00:27,000 --> 00:00:38,000
+Optional AI chat: it suggests with buttons and never acts on its own
+
+6
+00:00:38,000 --> 00:00:50,100
+You decide what to open and which mode to use: Study, Work or Play
+
+7
+00:00:50,100 --> 00:00:54,500
+Translate the screen (Ctrl+Shift+T): the translation sits over the text, offline
+
+8
+00:00:54,500 --> 00:00:57,800
+Hover to see the original. IconApp for Windows
