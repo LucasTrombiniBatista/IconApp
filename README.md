@@ -67,7 +67,7 @@ cd src-tauri && cargo test
 
 ## Como o projeto foi feito
 
-Começou com quatro documentos de especificação em [`docs/`](docs/00-visao-geral.md). Cada tela foi desenhada no FigCraft (`design/iconapp.figcraft`) antes do código. O desenvolvimento seguiu fases curtas, e cada uma terminou com o app instalado e os testes passando:
+Começou com quatro documentos de especificação em [`docs/`](docs/00-visao-geral.md). Cada tela foi desenhada no FigCraft antes do código. O desenvolvimento seguiu fases curtas, e cada uma terminou com o app instalado e os testes passando:
 
 | Fase | O que entrou |
 |---|---|
