@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AppIcon, Face, Icon } from "./art";
 import { Chat } from "./Chat";
+import { TranslationRows } from "./Translation";
 import { Apps, Categories, Swatches } from "./Organize";
 import {
   api,
@@ -535,6 +536,7 @@ function Preferences(props: Props) {
         name="Esconder ícones da área de trabalho"
         hint="Some tudo da tela, inclusive a Lixeira. Nada é apagado"
       />
+      <TranslationRows say={props.say} />
       <BackupRow {...props} />
     </section>
   );

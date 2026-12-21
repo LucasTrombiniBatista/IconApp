@@ -547,6 +547,52 @@ pub async fn chat(
     }
 }
 
+/// Um pedido simples, sem ferramentas e sem histórico: usado para traduzir a tela.
+pub async fn complete(provider: Provider, model: &str, key: &str, system: &str, user: &str) -> Result<String, String> {
+    match provider {
+        Provider::Claude => {
+            let client = Client::new(key).map_err(|e| e.to_string())?;
+            let message = BetaMessageParam::from_raw(json!({"role": "user", "content": user}));
+            let mut params = MessageCreateParams::new(model, vec![message], 16000)
+                .system(system.to_string())
+                .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low));
+            if model.starts_with("claude-opus-5") || model.starts_with("claude-sonnet-5-5") || model.starts_with("claude-fable") {
+                params = params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default);
+            }
+            let reply = client.beta().messages().create(params).await.map_err(claude_error)?;
+            if reply.stop_reason == Some(BetaStopReason::Refusal) {
+                return Err("O serviço recusou traduzir esse texto".into());
+            }
+            let start = reply.content.iter().rposition(|block| block.kind() == "fallback").map_or(0, |at| at + 1);
+            let mut text = String::new();
+            for block in &reply.content[start..] {
+                if block.kind() == "text" {
+                    let value = serde_json::to_value(block).unwrap_or_default();
+                    text.push_str(value["text"].as_str().unwrap_or_default());
+                }
+            }
+            Ok(text)
+        }
+        _ => {
+            let response = http()
+                .post(format!("{}/chat/completions", provider.base()))
+                .bearer_auth(key)
+                .json(&json!({"model": model, "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user}
+                ]}))
+                .send()
+                .await
+                .map_err(|_| "Sem conexão com o serviço".to_string())?;
+            if !response.status().is_success() {
+                return Err(friendly(response.status()));
+            }
+            let body: Value = response.json().await.map_err(|e| e.to_string())?;
+            Ok(body["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string())
+        }
+    }
+}
+
 fn claude_messages(history: &[Turn]) -> Vec<Value> {
     let last = last_user(history);
     let mut messages = Vec::new();

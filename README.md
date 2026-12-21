@@ -43,6 +43,7 @@ Claude, OpenAI ou OpenCode Go, com a sua chave guardada no cofre do Windows. A I
 - **Sugestões e modos:** balãozinho discreto pelo horário e hábito, e os modos Estudar, Trabalhar e Jogar.
 - **Ferramentas MCP:** conecte servidores MCP. Cada uso pede **Permitir** ou **Recusar**.
 - **Olhar a tela:** foto do monitor com prévia, enviada só se você confirmar.
+- **Traduzir a tela:** Ctrl+Shift+T traduz o texto do monitor no mesmo lugar, por cima do original. Offline por padrão (tradutor do Firefox) ou com a IA da Conversa.
 - **Bandeja, iniciar com o Windows, backup e uma cópia só aberta.**
 
 ## Instalação
@@ -78,6 +79,7 @@ Começou com quatro documentos de especificação em [`docs/`](docs/00-visao-ger
 | 6. Personagem | Sugestões por hora e histórico, modos |
 | 7. IA | Claude, OpenAI e OpenCode Go, chave no cofre do Windows |
 | 8. Ações | Botões de ação, cliente MCP com permissão, olhar a tela |
+| 9. Traduzir a tela | OCR do Windows, camada por cima do texto, tradução offline ou com IA |
 
 Algumas decisões:
 

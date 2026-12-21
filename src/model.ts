@@ -76,6 +76,19 @@ export type AiTurn = {
   results?: { id: string; text: string }[];
 };
 export type AiReply = { text: string; actions: AiAction[]; call: AiCall | null; raw: unknown; pending: string[] };
+export type Block = {
+  text: string; x: number; y: number; w: number; h: number;
+  line: number; lines: number; background: string; color: string;
+};
+export type Shot = { blocks: Block[]; scale: number; reader: string; target: string; engine: string; error: string | null };
+export type Translation = { target: string; engine: "offline" | "ia"; modifiers: number; key: number; label: string };
+export type LanguagePair = { from: string; to: string; size: number };
+export const LANGUAGES: [string, string][] = [
+  ["pt", "Português"], ["en", "Inglês"], ["es", "Espanhol"], ["fr", "Francês"], ["de", "Alemão"],
+  ["it", "Italiano"], ["nl", "Holandês"], ["pl", "Polonês"], ["ru", "Russo"], ["uk", "Ucraniano"],
+  ["tr", "Turco"], ["ja", "Japonês"], ["ko", "Coreano"], ["zh", "Chinês"],
+];
+export const languageName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code;
 export type McpServer = { name: string; command: string };
 
 export type Side = "left" | "center" | "right";
@@ -206,6 +219,18 @@ export const api = {
   applyChanges: (changes: AiChange[]) => invoke<Snapshot>("apply_changes", { changes }),
   openLink: (target: string) => invoke<void>("open_link", { target }),
   lookScreen: () => invoke<string>("look_screen"),
+  translateScreen: () => invoke<void>("translate_screen"),
+  overlayShot: () => invoke<Shot | null>("overlay_shot"),
+  closeOverlay: () => invoke<void>("close_overlay"),
+  translation: () => invoke<Translation>("translation_settings"),
+  setTranslation: (translation: Translation) => invoke<Translation>("set_translation", { translation }),
+  translateAi: (texts: string[], target: string) => invoke<string[]>("translate_ai", { texts, target }),
+  offlineInstalled: () => invoke<LanguagePair[]>("offline_installed"),
+  offlineAvailable: () => invoke<LanguagePair[]>("offline_available"),
+  offlineDownload: (from: string, to: string) => invoke<LanguagePair>("offline_download", { from, to }),
+  offlineRemove: (from: string, to: string) => invoke<void>("offline_remove", { from, to }),
+  offlineParts: (from: string, to: string) => invoke<string[]>("offline_parts", { from, to }),
+  offlineFile: (from: string, to: string, part: string) => invoke<ArrayBuffer>("offline_file", { from, to, part }),
   setPinned: (pinned: boolean) => invoke<void>("set_pinned", { pinned }),
   setBusy: (busy: boolean) => invoke<void>("set_busy", { busy }),
   settings: () => invoke<Settings>("settings"),

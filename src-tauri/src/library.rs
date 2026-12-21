@@ -96,6 +96,27 @@ struct Data {
     ai_model: Option<String>,
     /// Servidores MCP que a conversa pode usar, com permissão.
     mcp: Vec<crate::mcp::Server>,
+    /// Traduzir a tela: idioma de destino, quem traduz e o atalho.
+    translation: Translation,
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Translation {
+    pub target: String,
+    /// "offline" ou "ia".
+    pub engine: String,
+    /// Como o Windows entende: modificadores (MOD_*) e tecla virtual.
+    pub modifiers: u32,
+    pub key: u32,
+    /// Texto do atalho para mostrar, como "Ctrl+Shift+T".
+    pub label: String,
+}
+
+impl Default for Translation {
+    fn default() -> Self {
+        Self { target: "pt".into(), engine: "offline".into(), modifiers: 0x2 | 0x4, key: 0x54, label: "Ctrl+Shift+T".into() }
+    }
 }
 
 const BACKUP_APP: &str = "iconapp";
@@ -559,6 +580,15 @@ impl Library {
     pub fn set_ai(&mut self, provider: Option<crate::ai::Provider>, model: Option<String>) -> Result<(), String> {
         self.data.ai_provider = provider;
         self.data.ai_model = model;
+        self.save()
+    }
+
+    pub fn translation(&self) -> Translation {
+        self.data.translation.clone()
+    }
+
+    pub fn set_translation(&mut self, translation: Translation) -> Result<(), String> {
+        self.data.translation = translation;
         self.save()
     }
 

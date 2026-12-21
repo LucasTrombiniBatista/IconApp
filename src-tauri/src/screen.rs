@@ -12,6 +12,21 @@ const LONGEST: u32 = 1568;
 
 /// `x`, `y`, `width` e `height` em pixels físicos, como o Tauri dá o monitor.
 pub fn capture(x: i32, y: i32, width: u32, height: u32) -> Result<String, String> {
+    let bgra = grab(x, y, width, height)?;
+    let (rgb, w, h) = shrink(&bgra, width, height);
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, w, h);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(&rgb).map_err(|e| e.to_string())?;
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(png))
+}
+
+/// Os pixels do monitor em BGRA, linha a linha de cima para baixo.
+pub fn grab(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u8>, String> {
     if width == 0 || height == 0 {
         return Err("Monitor sem tamanho".into());
     }
@@ -44,16 +59,7 @@ pub fn capture(x: i32, y: i32, width: u32, height: u32) -> Result<String, String
             return Err("Não consegui olhar a tela".into());
         }
     }
-    let (rgb, w, h) = shrink(&bgra, width, height);
-    let mut png = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png, w, h);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&rgb).map_err(|e| e.to_string())?;
-    }
-    Ok(base64::engine::general_purpose::STANDARD.encode(png))
+    Ok(bgra)
 }
 
 /// Reduz pela média dos pixels e troca BGRA por RGB.

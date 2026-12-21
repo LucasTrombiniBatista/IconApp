@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Permissões da janela flutuante",
   "windows": [
-    "main"
+    "main",
+    "overlay"
   ],
   "permissions": [
     "core:default"

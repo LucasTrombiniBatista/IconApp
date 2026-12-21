@@ -6,9 +6,11 @@ mod games;
 mod installed;
 mod library;
 mod mcp;
+mod ocr;
 mod screen;
 mod shell;
 mod suggest;
+mod translate;
 mod tray;
 
 use std::{
@@ -323,6 +325,100 @@ fn ai_forget(state: State<'_, Shared>, provider: ai::Provider) -> Result<(), Str
         inner.library.set_ai(None, None)?;
     }
     Ok(())
+}
+
+// ---------- traduzir a tela ----------
+
+#[tauri::command]
+fn translate_screen(app: tauri::AppHandle) {
+    translate::toggle(&app);
+}
+
+/// O Windows aceitou o atalho de traduzir?
+#[tauri::command]
+fn translate_shortcut_ok() -> bool {
+    dock::TRANSLATE_OK.load(Relaxed)
+}
+
+#[tauri::command]
+fn overlay_shot() -> Option<translate::Shot> {
+    translate::shot()
+}
+
+#[tauri::command]
+fn close_overlay(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(translate::OVERLAY) {
+        let _ = window.close();
+    }
+}
+
+#[tauri::command]
+fn translation_settings(state: State<'_, Shared>) -> library::Translation {
+    state.lock().library.translation()
+}
+
+#[tauri::command(async)]
+fn set_translation(state: State<'_, Shared>, translation: library::Translation) -> Result<library::Translation, String> {
+    let mut translation = translation;
+    translation.target = translation.target.chars().filter(char::is_ascii_lowercase).take(3).collect();
+    if translation.target.len() < 2 {
+        translation.target = "pt".into();
+    }
+    if translation.engine != "ia" {
+        translation.engine = "offline".into();
+    }
+    dock::set_translate_key(translation.modifiers, translation.key);
+    state.lock().library.set_translation(translation.clone())?;
+    Ok(translation)
+}
+
+#[tauri::command]
+async fn translate_ai(state: State<'_, Shared>, texts: Vec<String>, target: String) -> Result<Vec<String>, String> {
+    let (provider, model) = state.lock().library.ai();
+    let provider = provider.ok_or("Configure a Conversa com uma chave para traduzir com IA")?;
+    let key = ai::read_key(provider).ok_or("Configure a Conversa com uma chave para traduzir com IA")?;
+    let model = model.or(provider.default_model().map(String::from)).ok_or("Escolha um modelo na Conversa")?;
+    if texts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let texts: Vec<String> = texts.into_iter().take(200).map(|t| t.chars().take(2000).collect()).collect();
+    let user = serde_json::to_string(&texts).map_err(|e| e.to_string())?;
+    let reply = ai::complete(provider, &model, &key, &translate::ai_prompt(&target), &user).await?;
+    translate::read_ai(&reply, texts.len())
+}
+
+#[tauri::command]
+fn offline_installed() -> Vec<translate::Pair> {
+    translate::installed()
+}
+
+#[tauri::command]
+async fn offline_available() -> Result<Vec<translate::Pair>, String> {
+    translate::available().await
+}
+
+#[tauri::command]
+async fn offline_download(from: String, to: String) -> Result<translate::Pair, String> {
+    translate::download(&from, &to).await
+}
+
+#[tauri::command(async)]
+fn offline_remove(from: String, to: String) -> Result<(), String> {
+    translate::remove(&from, &to)
+}
+
+/// Um arquivo do modelo, em bytes, para o tradutor da camada.
+#[tauri::command(async)]
+fn offline_file(from: String, to: String, part: String) -> Result<tauri::ipc::Response, String> {
+    let mut files = translate::files(&from, &to)?;
+    let bytes = files.remove(&part).ok_or("Arquivo do idioma não encontrado")?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Partes do modelo baixado.
+#[tauri::command(async)]
+fn offline_parts(from: String, to: String) -> Result<Vec<String>, String> {
+    Ok(translate::files(&from, &to)?.into_keys().collect())
 }
 
 #[tauri::command]
@@ -736,15 +832,18 @@ pub fn run() {
     if signal.is_none() && !testing {
         return;
     }
-    tauri::Builder::default()
-        // Só uma cópia: abrir de novo mostra a que já está aberta.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // Só uma cópia: abrir de novo mostra a que já está aberta (os testes convivem).
+    if !testing {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         .setup(move |app| {
             let library = Library::load(data_dir(app)?)?;
             dock::PINNED.store(library.pinned(), Relaxed);
@@ -754,6 +853,11 @@ pub fn run() {
             } else {
                 HashMap::new()
             };
+            translate::init(data_dir(app)?);
+            {
+                let t = library.translation();
+                dock::set_translate_key(t.modifiers, t.key);
+            }
             app.manage(Shared(Mutex::new(Inner {
                 library,
                 icons: HashMap::new(),
@@ -815,7 +919,20 @@ pub fn run() {
             open_place,
             save_backup,
             restore_backup,
-            quit
+            quit,
+            translate_screen,
+            translate_shortcut_ok,
+            overlay_shot,
+            close_overlay,
+            translation_settings,
+            set_translation,
+            translate_ai,
+            offline_installed,
+            offline_available,
+            offline_download,
+            offline_remove,
+            offline_file,
+            offline_parts
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

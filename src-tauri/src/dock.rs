@@ -2,21 +2,22 @@
 
 use std::{
     sync::{
-        OnceLock,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     thread,
     time::Duration,
 };
 
-use tauri::{Emitter, WebviewWindow};
+use tauri::{Emitter, Manager, WebviewWindow};
 use windows::{
     Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, POINT, RECT, WAIT_OBJECT_0},
         System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
         UI::{
             Input::KeyboardAndMouse::{
-                MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, VK_SPACE,
+                HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey,
+                UnregisterHotKey, VK_SPACE,
             },
             Shell::{
                 QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
@@ -45,6 +46,26 @@ pub static PINNED: AtomicBool = AtomicBool::new(false);
 /// Algo em tela cheia: jogo, vídeo ou apresentação.
 pub static FULL: AtomicBool = AtomicBool::new(false);
 static SHORTCUT: OnceLock<&str> = OnceLock::new();
+/// Atalho de traduzir a tela: (modificadores, tecla), trocado pelos Ajustes.
+static TRANSLATE_KEY: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+static TRANSLATE_CHANGED: AtomicBool = AtomicBool::new(false);
+/// O Windows aceitou o atalho de traduzir.
+pub static TRANSLATE_OK: AtomicBool = AtomicBool::new(false);
+
+pub fn set_translate_key(modifiers: u32, key: u32) {
+    *TRANSLATE_KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some((modifiers, key));
+    TRANSLATE_CHANGED.store(true, Relaxed);
+}
+
+/// Só na thread que lê os atalhos.
+fn register_translate() {
+    let _ = unsafe { UnregisterHotKey(None, 2) };
+    let wanted = *TRANSLATE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    let ok = wanted.is_some_and(|(modifiers, key)| {
+        key != 0 && unsafe { RegisterHotKey(None, 2, HOT_KEY_MODIFIERS(modifiers) | MOD_NOREPEAT, key) }.is_ok()
+    });
+    TRANSLATE_OK.store(ok, Relaxed);
+}
 
 /// O atalho que o Windows aceitou, se algum.
 pub fn shortcut() -> Option<&'static str> {
@@ -125,6 +146,7 @@ pub fn watch(window: WebviewWindow, signal: Option<isize>) -> Result<(), String>
         let hwnd = HWND(handle as *mut _);
         // O Windows entrega o atalho à fila de mensagens da thread que o registrou.
         register_shortcut();
+        let app = window.app_handle().clone();
         let mut dock = Dock { awake: true, count: 0 };
         let (mut full, mut visible, mut leaving, mut tick) = (false, true, 0, 0u32);
         loop {
@@ -139,11 +161,18 @@ pub fn watch(window: WebviewWindow, signal: Option<isize>) -> Result<(), String>
                 keep: BUSY.load(Relaxed) || PINNED.load(Relaxed),
                 ..Default::default()
             };
+            if TRANSLATE_CHANGED.swap(false, Relaxed) {
+                register_translate();
+            }
             let mut message = MSG::default();
             while unsafe { PeekMessageW(&mut message, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE) }
                 .as_bool()
             {
-                input.toggle = true;
+                if message.wParam.0 == 2 {
+                    crate::translate::toggle(&app);
+                } else {
+                    input.toggle = true;
+                }
             }
             input.show = SHOW.swap(false, Relaxed)
                 | signal.is_some_and(|event| unsafe {

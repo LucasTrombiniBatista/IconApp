@@ -92,8 +92,9 @@ Alternativa considerada: **C# com WPF**, que integra melhor com o Windows. Perde
 | 6. Personagem | Perceber o contexto, sugerir apps, modos Estudar, Trabalhar e Jogar, sem IA | Feita, em teste |
 | 7. IA opcional | Perfil com chave de API e conversa no painel | Feita, em teste |
 | 8. Ações | MCP, executar tarefas com permissão, analisar a tela quando pedido | Feita, em teste |
+| 9. Traduzir a tela | Atalho que traduz o texto do monitor no mesmo lugar, offline ou com IA | Feita, em teste |
 
-As fases 1 a 5 são o Launcher, a 6 é o Personagem, e a 7 e a 8 são o Agente. Uma fase só começa quando a anterior estiver boa no uso diário.
+As fases 1 a 5 são o Launcher, a 6 é o Personagem, a 7 e a 8 são o Agente, e a 9 é um extra que usa as duas partes. Uma fase só começa quando a anterior estiver boa no uso diário.
 
 ## 9. Riscos principais
 

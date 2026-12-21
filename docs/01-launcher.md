@@ -99,6 +99,14 @@ A ocultação vale para tudo, inclusive documentos soltos e a Lixeira. A tela av
 - **Ferramentas MCP:** o IconApp é cliente de servidores MCP locais (stdio) que a pessoa cadastra em Conversa › Trocar › Ferramentas (nome e comando, como `npx -y pacote`). O comando roda pelo `cmd`, sem janela, num grupo do Windows que fecha o servidor e os filhos quando ele é removido ou o app fecha. A IA vê as ferramentas como `mcp__servidor__ferramenta`; cada chamada mostra um cartão com os dados e só roda depois de "Permitir". "Recusar" avisa a IA. O resultado volta para a IA (até 8000 caracteres). Um servidor que não abre fica de fora sem travar a conversa.
 - **Olhar a tela:** botão na conversa. A janela do IconApp se esconde, o monitor dela é fotografado (reduzido a 1568 px), e a prévia aparece com "Usar esta imagem" e "Descartar". Só vai para a IA na próxima mensagem, e só a imagem da última mensagem é reenviada.
 
+### 4.4.4 Traduzir a tela (fase 9)
+- **Atalho:** Ctrl+Shift+T por padrão, trocável em Ajustes › Atalho. Apertar de novo, Esc, "Fechar" ou clicar fora fecha.
+- **Como funciona:** o IconApp se esconde por um instante e fotografa o monitor onde está o mouse. O **OCR do próprio Windows** (offline, no idioma do perfil) lê as linhas e as posições das palavras. Linhas próximas viram blocos (parágrafos), e leituras ruins (letras empilhadas) são descartadas. Uma janela transparente, sempre no topo, cobre o monitor com uma caixa por bloco, no mesmo lugar, com a cor de fundo e a cor da letra tiradas da própria tela. Passar o mouse mostra o original. "Copiar tudo" copia a tradução.
+- **Idioma por bloco:** o idioma de cada bloco é reconhecido pelo alfabeto e pelas palavras comuns. O que já está no idioma de destino não é coberto. Texto curto sem pista só é traduzido se o idioma de destino quase não aparece na tela.
+- **Offline (padrão):** tradutor do Firefox (Bergamot, WebAssembly, licença MPL-2.0) rodando dentro da janela, com os modelos 1.x da Mozilla baixados sob demanda (cerca de 20 MB por par, conferidos por SHA-256) em `traducao\`. Sem par direto, passa pelo inglês. Se falta um par, a barra diz qual baixar.
+- **Com IA:** usa o serviço e a chave da Conversa. Vai só a lista de textos, nunca a imagem, num pedido só, e a resposta precisa ter o mesmo tamanho.
+- **Limites:** o OCR só lê idiomas com pacote instalado no Windows. Texto muito pequeno ou estilizado, jogos em tela cheia exclusiva e vídeo protegido (aparece preto) não são lidos. A camada é uma foto do momento: se a tela mudar, aperte de novo.
+
 ### 4.5 Apps desinstalados
 - Confere ao abrir o IconApp, a coluna ou o painel, e a cada 5 minutos.
 - Steam, Epic e Riot: pelo registro de instalação da loja. Demais atalhos: pelo arquivo do programa.
