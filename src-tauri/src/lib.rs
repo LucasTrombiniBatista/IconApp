@@ -1,17 +1,23 @@
+mod agent;
 mod ai;
 mod autostart;
+mod cli;
 mod desktop;
 mod dock;
 mod games;
+mod hand;
 mod installed;
 mod library;
 mod mcp;
+mod media;
 mod ocr;
 mod screen;
 mod shell;
+mod shortcuts;
 mod suggest;
 mod translate;
 mod tray;
+mod uia;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -315,6 +321,78 @@ async fn ai_models(provider: ai::Provider) -> Result<Vec<String>, String> {
 fn ai_choose(state: State<'_, Shared>, provider: ai::Provider, model: Option<String>) -> Result<(), String> {
     let model = model.map(|m| m.trim().chars().take(120).collect::<String>()).filter(|m| !m.is_empty());
     state.lock().library.set_ai(Some(provider), model)
+}
+
+/// Quais programas com login (Claude Code, Codex) estão instalados.
+#[tauri::command(async)]
+fn ai_accounts() -> Vec<ai::Provider> {
+    [ai::Provider::ClaudeCode, ai::Provider::Codex].into_iter().filter(|p| cli::find(*p).is_some()).collect()
+}
+
+/// Começa uma tarefa aprovada: acha (ou abre) a janela do app e roda o ciclo.
+#[tauri::command(async)]
+fn agent_start(app: AppHandle, state: State<'_, Shared>, id: String, goal: String) -> Result<(), String> {
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    let (item, provider, model) = {
+        let inner = state.lock();
+        let (provider, model) = inner.library.ai();
+        (inner.library.find(&id)?.clone(), provider, model)
+    };
+    let provider = provider.ok_or("Configure a Conversa primeiro")?;
+    let key = ai::read_key(provider).ok_or("Configure a Conversa primeiro")?;
+    let model = model.or(provider.default_model().map(String::from)).ok_or("Escolha um modelo na Conversa")?;
+    let program = item.target.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let look = || uia::find(&item.name).or_else(|| (!program.is_empty()).then(|| uia::find(&program)).flatten());
+    let window = match look() {
+        Some(window) => window,
+        None => {
+            shell::open(&item.target).map_err(|e| format!("Não consegui abrir {}: {e}", item.name))?;
+            let start = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                if let Some(window) = look() {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    break window;
+                }
+                if start.elapsed().as_secs() > 20 {
+                    return Err(format!("Abri o {}, mas não achei a janela dele", item.name));
+                }
+            }
+        }
+    };
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return Err("Já estou fazendo outra tarefa: pare ela primeiro".into());
+    }
+    let _ = app.emit("agent", agent::Update::Start { text: item.name.clone() });
+    std::thread::spawn(move || {
+        let system = "Você controla um app no Windows para a pessoa. Responda só com o JSON do próximo passo.";
+        agent::run(
+            window,
+            &goal,
+            |prompt| tauri::async_runtime::block_on(ai::complete(provider, &model, &key, system, prompt)),
+            |update| {
+                let _ = app.emit("agent", update);
+            },
+        );
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn media_now(known: String) -> Option<media::Playing> {
+    media::now(&known)
+}
+
+#[tauri::command(async)]
+fn media_control(action: String) -> Result<(), String> {
+    media::control(&action)
+}
+
+#[tauri::command]
+fn agent_stop() {
+    hand::stop();
 }
 
 #[tauri::command(async)]
@@ -898,6 +976,11 @@ pub fn run() {
             ai_models,
             ai_choose,
             ai_forget,
+            ai_accounts,
+            agent_start,
+            agent_stop,
+            media_now,
+            media_control,
             ai_chat,
             mcp_servers,
             mcp_add,

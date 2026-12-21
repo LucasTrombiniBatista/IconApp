@@ -255,6 +255,12 @@ aside .gone { color: var(--muted); }
 .key { display: flex; gap: 10px; }
 .key input { flex: 1; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .model { display: grid; gap: 6px; }
+.accounts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.account { display: grid; gap: 6px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; }
+.account[aria-checked="true"] { border: 2px solid var(--rosto); padding: 11px 15px; }
+.account:disabled { opacity: 0.5; cursor: default; }
+.account span { color: var(--muted); font-size: 13px; }
+.account span.on::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #3ddc84; }
 .model select { width: 300px; height: 36px; }
 .messages li img.thumb { display: block; max-width: 240px; margin-bottom: 8px; border-radius: 8px; }
 .messages .changes { margin: 8px 0 0; padding-left: 18px; }
@@ -319,3 +325,24 @@ aside .gone { color: var(--muted); }
 .download select { max-width: 260px; }
 .shortcut { min-width: 140px; padding: 8px 13px; border-radius: 10px; background: var(--bg); text-align: left; }
 .shortcut.is-recording { box-shadow: 0 0 0 1.5px var(--rosto); }
+
+/* A Pílula usando um app: borda carmim, o passo atual e o botão Parar. */
+.body.is-acting { border: 2px solid var(--rosto); }
+.acting { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding-left: 8px; }
+.acting span { display: grid; min-width: 0; }
+.acting b { font-size: 14px; }
+.acting small { overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.acting .main { flex: none; padding: 6px 16px; }
+
+/* O que está tocando: a capa ao lado da pílula e, ao passar o mouse, nome e controles. */
+.media { position: absolute; top: 9px; z-index: 2; }
+.cover { display: grid; place-items: center; width: 50px; height: 50px; overflow: hidden; border: 2px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--muted); box-shadow: 0 4px 12px #0006; }
+.cover.on { border-color: #3ddc84; }
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.now { position: absolute; top: 58px; display: flex; gap: 12px; width: 260px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 4px 12px #0006; }
+.now > img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }
+.now > span { display: grid; min-width: 0; gap: 2px; }
+.now b, .now small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.now small { color: var(--muted); font-size: 12px; }
+.now .controls { display: flex; gap: 4px; margin-top: 4px; }
+.now .controls .plain { min-width: 32px; min-height: 32px; font-size: 14px; }

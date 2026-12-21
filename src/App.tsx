@@ -6,6 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppIcon, Face, Icon, type Mood } from "./art";
 import { Panel, type Tab } from "./Panel";
+import { remember } from "./Chat";
 import {
   api,
   DEFAULT_COLORS,
@@ -25,6 +26,8 @@ import {
   type Settings,
   type Snapshot,
   type Sort,
+  type AgentUpdate,
+  type Playing,
 } from "./model";
 import "./App.css";
 
@@ -65,6 +68,11 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>();
   /** Stand-by: a pílula saiu da tela. */
   const [resting, setResting] = useState(false);
+  /** A Pílula usando um app: o painel fecha e a pílula mostra o passo atual. */
+  const [agent, setAgent] = useState<{ name: string; now: string; lines: string[] } | null>(null);
+  /** O que está tocando no Windows, para a capa ao lado da pílula. */
+  const [playing, setPlaying] = useState<Playing | null>(null);
+  const [mediaOpen, setMediaOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   /** A janela já tem o tamanho do painel; só então a pílula cresce, e até ela encolher ele continua montado. */
   const [grown, setGrown] = useState(false);
@@ -245,6 +253,55 @@ export default function App() {
     return () => void unlisten.then((stop) => stop());
   }, []);
 
+  useEffect(() => {
+    const off = listen<AgentUpdate>("agent", ({ payload }) => {
+      if (payload.kind === "start") {
+        setAgent({ name: payload.text, now: "Olhando a tela…", lines: [] });
+        setView({ kind: "pill" });
+        return;
+      }
+      if (payload.kind === "step") {
+        setAgent((now) => now && { ...now, now: payload.text, lines: [...now.lines, payload.text] });
+        return;
+      }
+      setAgent((now) => {
+        const steps = now?.lines.length ? `\n\n${now.lines.map((line) => `• ${line}`).join("\n")}` : "";
+        remember((payload.kind === "done" ? payload.text : `Não terminei: ${payload.text}`) + steps);
+        return null;
+      });
+      setView({ kind: "panel", tab: "conversa" });
+    });
+    return () => void off.then((stop) => stop());
+  }, []);
+
+  // A capa: olha o player a cada 3 segundos; a imagem só vem quando a música muda.
+  useEffect(() => {
+    if (resting) return;
+    let alive = true;
+    const read = () =>
+      api
+        .mediaNow(playingKey.current)
+        .then((next) => {
+          if (!alive) return;
+          setPlaying((old) => (next ? { ...next, cover: next.cover ?? (old?.key === next.key ? old.cover : null) } : null));
+          playingKey.current = next?.key ?? "";
+        })
+        .catch(() => {});
+    void read();
+    const timer = setInterval(read, 3000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [resting]);
+  const playingKey = useRef("");
+  const showMedia = !!playing && !agent && view.kind !== "panel";
+  const media = async (action: "toggle" | "next" | "previous") => {
+    await api.mediaControl(action).catch(say);
+    playingKey.current = "";
+    setPlaying(await api.mediaNow("").catch(() => null));
+  };
+
   const tab = view.kind === "panel" ? view.tab : undefined;
   const readSettings = useCallback(() => api.settings().then(setSettings).catch(say), [say]);
   useEffect(() => {
@@ -270,7 +327,9 @@ export default function App() {
 
   // A janela tem só o tamanho necessário: cresce antes da animação e encolhe depois dela.
   const [width, height] =
-    view.kind === "panel" ? [788, 582] : [384, view.kind === "column" ? 396 : idea ? 150 : message ? 130 : 78];
+    view.kind === "panel"
+      ? [788, 582]
+      : [showMedia ? 512 : 384, view.kind === "column" ? 396 : showMedia && mediaOpen ? 170 : idea ? 150 : message ? 130 : 78];
   const area = useRef(0);
   const column = view.kind === "column" ? view.category : undefined;
   const isPanel = view.kind === "panel";
@@ -358,20 +417,21 @@ export default function App() {
 
   // A coluna desce do centro do ícone clicado.
   const shownAt = onPill.findIndex(({ id }) => id === shown);
-  const pillLeft = side === "left" ? 14 : side === "right" ? 370 - pillWidth : 192 - pillWidth / 2;
+  const pillLeft = side === "left" ? 14 : side === "right" ? width - 14 - pillWidth : width / 2 - pillWidth / 2;
+  const mediaLeft = side === "right" ? pillLeft - 58 : pillLeft + pillWidth + 8;
 
   const mood: Mood = dragging ? "hungry" : happy ? "happy" : idea ? "idea" : look ? "curious" : "idle";
 
   return (
     <main
-      className={`${still ? "still" : ""} ${resting ? "resting" : ""} at-${side}`}
+      className={`${still ? "still" : ""} ${resting && !agent ? "resting" : ""} at-${side}`}
       style={style}
       onContextMenu={(event) => {
         event.preventDefault();
         void showMenu();
       }}
     >
-      <div className={`body ${isPanel && grown ? "is-panel" : "is-pill"} ${dragging ? "is-hungry" : ""}`}>
+      <div className={`body ${isPanel && grown ? "is-panel" : "is-pill"} ${dragging ? "is-hungry" : ""} ${agent ? "is-acting" : ""}`}>
         {(isPanel || grown) && (
           <Panel
             open={isPanel && grown}
@@ -448,6 +508,18 @@ export default function App() {
             <button className="plain" aria-label="Abrir o painel" onClick={() => setView({ kind: "panel", tab: "apps" })}>
               <Face mood={mood} look={look} size={48} />
             </button>
+            {agent ? (
+              <div className="acting">
+                <span>
+                  <b>Usando o {agent.name}…</b>
+                  <small>{agent.now}</small>
+                </span>
+                <button className="main" onClick={() => void api.agentStop()}>
+                  Parar
+                </button>
+              </div>
+            ) : (
+              <>
             {onPill.map(({ id, name, icon }) => (
               <button
                 key={id}
@@ -471,8 +543,37 @@ export default function App() {
             >
               <Icon name="add" />
             </button>
+              </>
+            )}
           </div>
       </div>
+      {showMedia && !resting && (
+        <div className="media" style={{ left: mediaLeft }} onPointerEnter={() => setMediaOpen(true)} onPointerLeave={() => setMediaOpen(false)}>
+          <button
+            className={`cover ${playing.playing ? "on" : ""}`}
+            aria-label={`${playing.title}, ${playing.artist}. Pausar ou tocar`}
+            onClick={() => void media("toggle")}
+          >
+            {playing.cover ? <img src={playing.cover} alt="" /> : <Icon name="musica" />}
+          </button>
+          {mediaOpen && (
+            <div className="now" style={side === "right" ? { right: 0 } : { right: 0 }}>
+              {playing.cover && <img src={playing.cover} alt="" />}
+              <span>
+                <b>{playing.title}</b>
+                <small>{[playing.artist, playing.app].filter(Boolean).join(" · ")}</small>
+                <span className="controls">
+                  <button className="plain" aria-label="Voltar" onClick={() => void media("previous")}>⏮</button>
+                  <button className="plain" aria-label={playing.playing ? "Pausar" : "Tocar"} onClick={() => void media("toggle")}>
+                    {playing.playing ? "⏸" : "▶"}
+                  </button>
+                  <button className="plain" aria-label="Pular" onClick={() => void media("next")}>⏭</button>
+                </span>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       {shown && shownAt >= 0 && view.kind !== "panel" && (
         <Column
           key={shown}

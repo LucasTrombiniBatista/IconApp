@@ -30,15 +30,26 @@ pub enum Provider {
     Claude,
     Openai,
     Opencode,
+    /// O login do Claude Code instalado no PC.
+    ClaudeCode,
+    /// O login do Codex instalado no PC.
+    Codex,
 }
 
 impl Provider {
-    fn id(self) -> &'static str {
+    pub fn id(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Openai => "openai",
             Self::Opencode => "opencode",
+            Self::ClaudeCode => "claudeCode",
+            Self::Codex => "codex",
         }
+    }
+
+    /// Usa o programa instalado no PC, sem chave.
+    pub fn is_cli(self) -> bool {
+        matches!(self, Self::ClaudeCode | Self::Codex)
     }
 
     /// Endereço dos serviços no formato da OpenAI.
@@ -51,13 +62,17 @@ impl Provider {
         match self {
             Self::Claude => "https://api.anthropic.com/v1",
             Self::Openai => "https://api.openai.com/v1",
-            Self::Opencode => "https://opencode.ai/inference/go/v1",
+            _ => "https://opencode.ai/inference/go/v1",
         }
         .into()
     }
 
     pub fn default_model(self) -> Option<&'static str> {
-        (self == Self::Claude).then_some("claude-opus-5-5")
+        match self {
+            Self::Claude => Some("claude-opus-5-5"),
+            Self::ClaudeCode | Self::Codex => Some(crate::cli::DEFAULT),
+            _ => None,
+        }
     }
 }
 
@@ -101,6 +116,8 @@ pub enum Action {
     Mode { mode: Option<String> },
     Link { target: String, label: String },
     Organize { changes: Vec<Change>, lines: Vec<String> },
+    /// A Pílula usa o app clicando por você, depois de aprovar.
+    Task { id: String, name: String, goal: String },
 }
 
 /// Ferramenta MCP que espera a permissão da pessoa.
@@ -179,7 +196,11 @@ pub fn save_key(provider: Provider, key: &str) -> Result<(), String> {
     unsafe { CredWriteW(&credential, 0) }.map_err(|e| format!("Não consegui guardar a chave: {e}"))
 }
 
+/// Para quem usa o programa instalado, a "chave" é onde ele está.
 pub fn read_key(provider: Provider) -> Option<String> {
+    if provider.is_cli() {
+        return crate::cli::find(provider).map(|path| path.to_string_lossy().into_owned());
+    }
     let name = target(provider);
     let mut found: *mut CREDENTIALW = std::ptr::null_mut();
     unsafe { CredReadW(PCWSTR(name.as_ptr()), CRED_TYPE_GENERIC, None, &mut found) }.ok()?;
@@ -194,6 +215,9 @@ pub fn read_key(provider: Provider) -> Option<String> {
 }
 
 pub fn forget_key(provider: Provider) {
+    if provider.is_cli() {
+        return;
+    }
     let name = target(provider);
     let _ = unsafe { CredDeleteW(PCWSTR(name.as_ptr()), CRED_TYPE_GENERIC, None) };
 }
@@ -224,6 +248,9 @@ fn friendly(status: reqwest::StatusCode) -> String {
 }
 
 pub async fn models(provider: Provider, key: &str) -> Result<Vec<String>, String> {
+    if provider.is_cli() {
+        return Ok(crate::cli::models(provider));
+    }
     let mut ids = match provider {
         Provider::Claude => {
             let client = Client::new(key).map_err(|e| e.to_string())?;
@@ -269,7 +296,7 @@ fn claude_error(error: impl std::fmt::Display) -> String {
 
 // ---------- conversa ----------
 
-fn system(context: &Context) -> String {
+pub(crate) fn system(context: &Context) -> String {
     let modes: Vec<_> = MODES.iter().map(|(id, _)| *id).collect();
     let mut apps = String::new();
     for app in &context.apps {
@@ -300,6 +327,8 @@ Suas ferramentas só mostram botões: a pessoa decide se clica. Nunca diga que j
 - set_mode troca o modo da pílula.\n\
 - open_link abre um site (https://) ou uma pasta do computador (caminho completo).\n\
 - organize muda categoria, pasta, favorito ou nome dos apps. Explique as mudanças em poucas linhas antes.\n\
+- use_app faz uma tarefa dentro de um app, clicando e escrevendo por ela (como buscar e tocar uma música), \
+depois que a pessoa aprovar. Nunca para senhas, compras, pagamentos ou mensagens a outras pessoas.\n\
 {extra}\
 Agora: {}. Modo atual: {}. Modos possíveis: {} ou livre. Categorias: {}.\n\nApps:\n{apps}",
         context.clock,
@@ -317,7 +346,7 @@ fn mcp_name(tool: &mcp::Tool) -> String {
     format!("mcp__{}__{}", clean(&tool.server), clean(&tool.name)).chars().take(64).collect()
 }
 
-fn tools(context: &Context) -> Vec<(String, String, Value)> {
+pub(crate) fn tools(context: &Context) -> Vec<(String, String, Value)> {
     let modes: Vec<_> = MODES.iter().map(|(id, _)| *id).chain(["livre"]).collect();
     let id = json!({"type": "string", "description": "O id do app, da lista"});
     let mut list = vec![
@@ -355,6 +384,11 @@ fn tools(context: &Context) -> Vec<(String, String, Value)> {
                 },
                 "required": ["id"], "additionalProperties": false
             }}}, "required": ["changes"], "additionalProperties": false}),
+        ),
+        (
+            "use_app".into(),
+            "Mostra um botão para a Pílula fazer uma tarefa dentro de um app cadastrado, clicando e escrevendo nele. A pessoa aprova antes.".into(),
+            json!({"type": "object", "properties": {"id": id, "goal": {"type": "string", "description": "O que fazer, em uma frase, como: buscar Bohemian Rhapsody e tocar"}}, "required": ["id", "goal"], "additionalProperties": false}),
         ),
     ];
     for tool in context.tools.iter().take(40) {
@@ -475,12 +509,17 @@ fn action(name: &str, input: &Value, context: &Context) -> Option<Action> {
         }
         "open_link" => link(input["target"].as_str()?),
         "organize" => organize(input, context),
+        "use_app" => {
+            let app = app(input["id"].as_str()?)?;
+            let goal: String = input["goal"].as_str()?.trim().chars().take(200).collect();
+            (!goal.is_empty()).then(|| Action::Task { id: app.id.clone(), name: app.name.clone(), goal })
+        }
         _ => None,
     }
 }
 
 /// Junta o que a IA pediu: botões, no máximo uma ferramenta MCP e os ids que pedem resultado.
-fn read_calls(calls: Vec<(String, String, Value)>, context: &Context, reply: &mut Reply) {
+pub(crate) fn read_calls(calls: Vec<(String, String, Value)>, context: &Context, reply: &mut Reply) {
     for (id, name, input) in calls {
         reply.pending.push(id.clone());
         if let Some(tool) = context.tools.iter().find(|t| mcp_name(t) == name) {
@@ -496,7 +535,7 @@ fn read_calls(calls: Vec<(String, String, Value)>, context: &Context, reply: &mu
     }
 }
 
-fn finish(mut reply: Reply) -> Reply {
+pub(crate) fn finish(mut reply: Reply) -> Reply {
     reply.text = match reply.text.trim() {
         "" if reply.actions.is_empty() && reply.call.is_none() => "Não consegui responder agora. Tente de novo?".into(),
         "" if reply.call.is_some() => "Preciso da sua permissão:".into(),
@@ -543,6 +582,7 @@ pub async fn chat(
     }
     match provider {
         Provider::Claude => chat_claude(model, key, history, context).await,
+        p if p.is_cli() => crate::cli::chat(p, key, model, history, context).await,
         _ => chat_openai(provider, model, key, history, context).await,
     }
 }
@@ -550,6 +590,7 @@ pub async fn chat(
 /// Um pedido simples, sem ferramentas e sem histórico: usado para traduzir a tela.
 pub async fn complete(provider: Provider, model: &str, key: &str, system: &str, user: &str) -> Result<String, String> {
     match provider {
+        p if p.is_cli() => crate::cli::complete(p, key, model, system, user).await,
         Provider::Claude => {
             let client = Client::new(key).map_err(|e| e.to_string())?;
             let message = BetaMessageParam::from_raw(json!({"role": "user", "content": user}));
@@ -818,6 +859,12 @@ mod tests {
         assert_eq!(action("set_mode", &json!({"mode": "livre"}), &c), Some(Action::Mode { mode: None }));
         assert_eq!(action("set_mode", &json!({"mode": "dormir"}), &c), None);
         assert_eq!(action("apagar_tudo", &json!({}), &c), None);
+        assert_eq!(
+            action("use_app", &json!({"id": "a2", "goal": " buscar gatos "}), &c),
+            Some(Action::Task { id: "a2".into(), name: "Brave".into(), goal: "buscar gatos".into() })
+        );
+        assert_eq!(action("use_app", &json!({"id": "a2", "goal": " "}), &c), None);
+        assert_eq!(action("use_app", &json!({"id": "x", "goal": "algo"}), &c), None);
         assert_eq!(
             action("open_apps", &json!({"ids": ["a1", "x", "a2"]}), &c),
             Some(Action::OpenMany { ids: vec!["a1".into(), "a2".into()], names: vec!["Factorio".into(), "Brave".into()] })

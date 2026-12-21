@@ -34,9 +34,18 @@ Categorias coloridas (Estudos, Trabalho, Jogos, Criação e Utilitários), arras
 
 ### Conversa com IA (opcional)
 
-Claude, OpenAI ou OpenCode Go, com a sua chave guardada no cofre do Windows. A IA conhece seus apps e responde com botões: abrir vários apps, abrir sites e pastas ou reorganizar categorias.
+Entre com a conta que você já usa no **Claude Code** ou no **Codex**, sem chave nenhuma, ou use uma chave de API do Claude, da OpenAI ou do OpenCode Go (guardada no cofre do Windows). A IA conhece seus apps e responde com botões: abrir vários apps, abrir sites e pastas ou reorganizar categorias.
 
 ![A IA respondendo com botões](docs/media/conversa.gif)
+
+### Fazer por você
+
+Peça "toca Under Pressure no Spotify" ou "abre os downloads da Steam". A Pílula pede permissão uma vez e depois usa o app por você: lê a tela pela acessibilidade do Windows, clica, escreve e usa atalhos do app (como a busca do Spotify). A pílula mostra cada passo e o botão **Parar**; Esc também para.
+
+- Só age na janela do app combinado e para se outra ficar na frente.
+- Nunca mexe em senhas, compras, pagamentos ou mensagens para outras pessoas.
+- No máximo 25 passos por tarefa. Antes de cada clique, confere se o botão ainda é o mesmo que a IA viu.
+- Funciona melhor em navegadores, apps do Windows e apps feitos como site (Spotify, Steam, Discord). Jogos ainda não.
 
 ### E também
 
@@ -44,6 +53,7 @@ Claude, OpenAI ou OpenCode Go, com a sua chave guardada no cofre do Windows. A I
 - **Jogos:** encontra os jogos instalados da Steam e da Epic. Jogo desinstalado sai da pílula e volta se você reinstalar.
 - **Sugestões e modos:** balãozinho discreto pelo horário e hábito, e os modos Estudar, Trabalhar e Jogar.
 - **Ferramentas MCP:** conecte servidores MCP. Cada uso pede **Permitir** ou **Recusar**.
+- **Tocando agora:** a capa do que está tocando (Spotify, YouTube, qualquer player do Windows) aparece ao lado da pílula, com voltar, pausar e pular.
 - **Olhar a tela:** foto do monitor com prévia, enviada só se você confirmar.
 - **Traduzir a tela:** Ctrl+Shift+T traduz o texto do monitor no mesmo lugar, por cima do original. Offline por padrão (tradutor do Firefox) ou com a IA da Conversa.
 - **Bandeja, iniciar com o Windows, backup e uma cópia só aberta.**
@@ -94,10 +104,11 @@ Começou com quatro documentos de especificação em [`docs/`](docs/00-visao-ger
 | 7. IA | Claude, OpenAI e OpenCode Go, chave no cofre do Windows |
 | 8. Ações | Botões de ação, cliente MCP com permissão, olhar a tela |
 | 9. Traduzir a tela | OCR do Windows, camada por cima do texto, tradução offline ou com IA |
+| 10. Conta e fazer por você | Login do Claude Code e do Codex, a Pílula usando apps, atalhos, capa do que está tocando |
 
 Algumas decisões:
 
-- **A IA nunca age sozinha:** toda ação vira um botão, e as ferramentas MCP pedem permissão a cada uso.
+- **A IA nunca age sozinha:** toda ação vira um botão, as ferramentas MCP pedem permissão a cada uso e usar um app pede permissão a cada tarefa.
 - **Chaves fora do app:** ficam no Gerenciador de Credenciais do Windows, nunca no arquivo de dados nem no backup.
 - **Só leitura nas lojas:** o app lê a lista de jogos instalados e nunca dados de conta.
 - **Sem administrador:** o Windows bloqueia arrastar do Explorer para programas elevados.

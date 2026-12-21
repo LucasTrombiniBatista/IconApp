@@ -17,7 +17,12 @@ const PROVIDERS: { id: AiProvider; name: string; where: string }[] = [
   { id: "claude", name: "Claude", where: "console.anthropic.com" },
   { id: "openai", name: "OpenAI", where: "platform.openai.com" },
   { id: "opencode", name: "OpenCode Go", where: "opencode.ai, no Console" },
+  { id: "claudeCode", name: "Claude Code", where: "" },
+  { id: "codex", name: "Codex", where: "" },
 ];
+const KEYS = PROVIDERS.filter(({ where }) => where);
+const ACCOUNTS = PROVIDERS.filter(({ where }) => !where);
+const isAccount = (id: AiProvider | null) => id === "claudeCode" || id === "codex";
 
 type Message = AiTurn & {
   actions?: AiAction[];
@@ -29,6 +34,11 @@ type Message = AiTurn & {
 
 /** A conversa fica guardada enquanto o app estiver aberto, mesmo trocando de aba. */
 let kept: Message[] = [];
+
+/** Uma mensagem que chega de fora da conversa, como o fim de uma tarefa num app. */
+export function remember(text: string) {
+  kept = [...kept, { role: "assistant", text }];
+}
 
 const clock = () =>
   new Date().toLocaleString("pt-BR", { weekday: "long", hour: "2-digit", minute: "2-digit" });
@@ -145,6 +155,10 @@ export function Chat(props: {
       if (action.kind === "openMany") for (const id of action.ids) props.onOpen(id);
       if (action.kind === "mode") props.onMode(action.mode);
       if (action.kind === "link") await api.openLink(action.target);
+      if (action.kind === "task") {
+        setDone([...done, key]);
+        await api.agentStart(action.id, action.goal);
+      }
       if (action.kind === "organize") {
         props.onSnapshot(await api.applyChanges(action.changes));
         setDone([...done, key]);
@@ -202,9 +216,32 @@ export function Chat(props: {
                       </ul>
                     ),
                 )}
-              {!!message.actions?.length && (
+              {message.actions?.map(
+                (action, j) =>
+                  action.kind === "task" && (
+                    <div key={`t${j}`} className="permission">
+                      <small>Posso usar o {action.name} por você?</small>
+                      <b>{action.goal}</b>
+                      <small>Vou clicar e escrever só nele. Esc ou Parar interrompem na hora.</small>
+                      {done.includes(`${i}-${j}`) || done.includes(`${i}-${j}-no`) ? (
+                        <small>Você {done.includes(`${i}-${j}`) ? "permitiu" : "recusou"}.</small>
+                      ) : (
+                        <div className="actions">
+                          <button className="main" onClick={() => void run(`${i}-${j}`, action)}>
+                            Permitir
+                          </button>
+                          <button className="quiet" onClick={() => setDone([...done, `${i}-${j}-no`])}>
+                            Recusar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ),
+              )}
+              {!!message.actions?.some((a) => a.kind !== "task") && (
                 <div className="actions">
-                  {message.actions.map((action, j) => {
+                  {message.actions!.map((action, j) => {
+                    if (action.kind === "task") return null;
                     const key = `${i}-${j}`;
                     const label =
                       action.kind === "open"
@@ -388,7 +425,13 @@ function Servers(props: { say: (value: unknown) => void }) {
 
 function Setup(props: { status: AiStatus; canClose: boolean; onDone: () => void; say: (value: unknown) => void }) {
   const [status, setStatus] = useState(props.status);
-  const [provider, setProvider] = useState<AiProvider>(status.provider ?? "claude");
+  const [way, setWay] = useState<"conta" | "chave">(
+    status.provider && !isAccount(status.provider) ? "chave" : "conta",
+  );
+  const [found, setFound] = useState<AiProvider[] | null>(null);
+  const [provider, setProvider] = useState<AiProvider>(
+    status.provider && !isAccount(status.provider) ? status.provider : "claude",
+  );
   const [key, setKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState(status.model ?? "");
@@ -397,10 +440,30 @@ function Setup(props: { status: AiStatus; canClose: boolean; onDone: () => void;
   const info = PROVIDERS.find(({ id }) => id === provider)!;
 
   useEffect(() => {
+    api.aiAccounts().then(setFound).catch(() => setFound([]));
+  }, []);
+
+  useEffect(() => {
+    if (way === "conta" && isAccount(status.provider)) api.aiModels(status.provider!).then(setModels).catch(props.say);
+  }, [way, status.provider]);
+
+  const useAccount = async (id: AiProvider) => {
+    try {
+      await api.aiChoose(id, "padrão");
+      const next = await api.aiStatus();
+      setStatus(next);
+      setModel(next.model ?? "");
+    } catch (error) {
+      props.say(error);
+    }
+  };
+
+  useEffect(() => {
+    if (way === "conta") return;
     setModels([]);
     setModel(status.provider === provider ? (status.model ?? "") : "");
     if (saved) api.aiModels(provider).then(setModels).catch(props.say);
-  }, [provider, saved]);
+  }, [provider, saved, way]);
 
   const saveKey = async () => {
     setBusy(true);
@@ -426,11 +489,75 @@ function Setup(props: { status: AiStatus; canClose: boolean; onDone: () => void;
       <div>
         <h2>Converse com o personagem</h2>
         <p className="hint">
-          Escolha o serviço e cole a sua chave de API. Ela fica no cofre do Windows, fora do arquivo do app. Ele
-          só conta à IA os nomes, as categorias e as pastas dos seus apps, o modo e a hora.
+          {way === "conta"
+            ? "Use o login que você já tem no Claude Code ou no Codex. Nenhuma chave passa pelo IconApp."
+            : "Escolha o serviço e cole a sua chave de API. Ela fica no cofre do Windows, fora do arquivo do app."}{" "}
+          Ele só conta à IA os nomes, as categorias e as pastas dos seus apps, o modo e a hora.
         </p>
+        <div className="segmented" role="radiogroup" aria-label="Como conectar">
+          <button role="radio" aria-checked={way === "conta"} onClick={() => setWay("conta")}>
+            Minha conta
+          </button>
+          <button role="radio" aria-checked={way === "chave"} onClick={() => setWay("chave")}>
+            Chave de API
+          </button>
+        </div>
+        {way === "conta" ? (
+          <>
+            <div className="accounts" role="radiogroup" aria-label="Programa">
+              {ACCOUNTS.map(({ id, name }) => {
+                const here = found?.includes(id);
+                return (
+                  <button
+                    key={id}
+                    role="radio"
+                    className="account"
+                    aria-checked={status.provider === id}
+                    disabled={!here}
+                    onClick={() => void useAccount(id)}
+                  >
+                    <b>{name}</b>
+                    <span className={here ? "on" : ""}>
+                      {found === null ? "Procurando…" : here ? "Conectado no seu PC" : "Não encontrado no PC"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="hint">
+              O uso sai do seu plano. Se aparecer “não está logado”, abra o programa uma vez e entre na sua conta.
+            </p>
+            {isAccount(status.provider) && (
+              <>
+                <label className="model">
+                  <b>Modelo</b>
+                  <select
+                    value={model}
+                    onChange={(event) => {
+                      setModel(event.target.value);
+                      api.aiChoose(status.provider!, event.target.value).catch(props.say);
+                    }}
+                  >
+                    {models.map((id) => (
+                      <option key={id} value={id}>
+                        {id === "padrão" ? `Padrão do ${PROVIDERS.find((p) => p.id === status.provider)!.name}` : id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Servers say={props.say} />
+                <p className="actions">
+                  <button className="main" onClick={props.onDone}>
+                    {props.canClose ? "Voltar à conversa" : "Começar a conversa"}
+                  </button>
+                </p>
+              </>
+            )}
+          </>
+        ) : (
+        <>
         <div className="segmented" role="radiogroup" aria-label="Serviço">
-          {PROVIDERS.map(({ id, name }) => (
+          {KEYS.map(({ id, name }) => (
             <button key={id} role="radio" aria-checked={provider === id} onClick={() => setProvider(id)}>
               {name}
             </button>
@@ -490,6 +617,8 @@ function Setup(props: { status: AiStatus; canClose: boolean; onDone: () => void;
               </button>
             </p>
           </>
+        )}
+        </>
         )}
       </div>
     </div>

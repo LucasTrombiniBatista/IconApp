@@ -58,7 +58,7 @@ export type Suggestion =
   | { kind: "app"; id: string; name: string; key: string }
   | { kind: "mode"; mode: ModeId; key: string };
 
-export type AiProvider = "claude" | "openai" | "opencode";
+export type AiProvider = "claude" | "openai" | "opencode" | "claudeCode" | "codex";
 export type AiStatus = { provider: AiProvider | null; model: string | null; hasKey: boolean };
 export type AiChange = { id: string; name: string; category: string; folder: string | null; favorite: boolean };
 export type AiAction =
@@ -66,7 +66,10 @@ export type AiAction =
   | { kind: "openMany"; ids: string[]; names: string[] }
   | { kind: "mode"; mode: ModeId | null }
   | { kind: "link"; target: string; label: string }
-  | { kind: "organize"; changes: AiChange[]; lines: string[] };
+  | { kind: "organize"; changes: AiChange[]; lines: string[] }
+  | { kind: "task"; id: string; name: string; goal: string };
+export type AgentUpdate = { kind: "start" | "step" | "done" | "failed"; text: string };
+export type Playing = { title: string; artist: string; app: string; playing: boolean; cover: string | null; key: string };
 export type AiCall = { id: string; server: string; tool: string; input: Record<string, unknown> };
 export type AiTurn = {
   role: "user" | "assistant" | "tool";
@@ -211,6 +214,11 @@ export const api = {
   aiModels: (provider: AiProvider) => invoke<string[]>("ai_models", { provider }),
   aiChoose: (provider: AiProvider, model: string) => invoke<void>("ai_choose", { provider, model }),
   aiForget: (provider: AiProvider) => invoke<void>("ai_forget", { provider }),
+  agentStart: (id: string, goal: string) => invoke<void>("agent_start", { id, goal }),
+  agentStop: () => invoke<void>("agent_stop"),
+  mediaNow: (known: string) => invoke<Playing | null>("media_now", { known }),
+  mediaControl: (action: "toggle" | "next" | "previous") => invoke<void>("media_control", { action }),
+  aiAccounts: () => invoke<AiProvider[]>("ai_accounts"),
   aiChat: (history: AiTurn[], clock: string) => invoke<AiReply>("ai_chat", { history, clock }),
   mcpServers: () => invoke<McpServer[]>("mcp_servers"),
   mcpAdd: (name: string, command: string) => invoke<number>("mcp_add", { name, command }),
